@@ -1297,15 +1297,10 @@ return (
 - O cliente deve usar todas as funcionalidades do serviço.
 
 ---
-<style scoped>section { font-size: 26px; }</style>
-
 # Projeto Final
 
-- Serviço (Django REST Framework) **e** cliente web (React) para uma das 13 opções do [repositório do projeto](https://github.com/dvcirilo-ifrn/pos-2026-projeto-final).
-- Cada especificação traz modelos, regras, endpoints, filtros e telas.
-- Autenticação JWT, permissões, ações de status, filtros, upload de imagens e documentação.
-- Em dupla (no máximo!), com uma nota para o serviço e outra para o cliente.
-- Demonstração na data da entrega, com perguntas sobre a implementação.
+- Serviço (Django REST Framework) **e** cliente web (React), em dupla.
+- Instruções, opções de projeto, deploy e critérios de avaliação no [repositório do projeto](https://github.com/dvcirilo-ifrn/pos-2026-projeto-final).
 
 ---
 <style scoped>section { font-size: 24px; }</style>
