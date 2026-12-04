@@ -132,7 +132,6 @@ GET /albuns/?page=2
 ---
 # Estrutura de um Projeto DRF
 
-- `models.py`: estrutura dos dados.
 - `serializers.py`: conversão Model ⇄ JSON.
 - `views.py`: lógica de cada endpoint.
 - `permissions.py`: quem pode fazer o quê.
@@ -146,10 +145,6 @@ GET /albuns/?page=2
 pip install django djangorestframework \
     djangorestframework-simplejwt django-filter \
     django-cors-headers drf-spectacular Pillow
-pip freeze > requirements.txt
-
-django-admin startproject config .
-python manage.py startapp api
 ```
 
 ```py
@@ -196,140 +191,7 @@ REST_FRAMEWORK = {
 
 - `SessionAuthentication`: permite usar a *browsable API* logado pelo admin.
 - `IsAuthenticated` como padrão: o que não for liberado explicitamente exige login.
-- Fuso horário correto para datas e prazos:
-
-```py
-LANGUAGE_CODE = 'pt-br'
-TIME_ZONE = 'America/Fortaleza'
-USE_TZ = True
-```
-
----
-<style scoped>pre { font-size: 17px; }</style>
-
-# Models
-
-```py
-from django.contrib.auth.models import User
-from django.db import models
-
-class Artista(models.Model):
-    nome = models.CharField(max_length=100)
-    local = models.CharField(max_length=100)
-    ano_criacao = models.IntegerField()
-    contato = models.EmailField(blank=True)
-
-    def __str__(self):
-        return self.nome
-
-class Album(models.Model):
-    artista = models.ForeignKey(Artista, on_delete=models.PROTECT,
-                                related_name='albuns')
-    nome = models.CharField(max_length=100)
-    ano = models.IntegerField()
-    capa = models.ImageField(upload_to='capas/', blank=True)
-    favoritos = models.ManyToManyField(User, blank=True,
-                                       related_name='albuns_favoritos')
-```
-
----
-# `related_name` e `on_delete`
-
-- `related_name`: nome do caminho inverso.
-    - `artista.albuns.all()` em vez de `artista.album_set.all()`.
-- `on_delete`: o que acontece ao excluir o "pai":
-    - `CASCADE`: exclui os filhos junto.
-    - `PROTECT`: impede a exclusão (gera `ProtectedError`).
-    - `SET_NULL`: deixa o campo vazio (exige `null=True`).
-- Use `PROTECT` quando apagar o pai destruiria histórico (ex.: livro com empréstimos).
-
----
-<style scoped>pre { font-size: 17px; }</style>
-
-# Escolhas (*choices*)
-
-```py
-class Sugestao(models.Model):
-    class Status(models.TextChoices):
-        PENDENTE = 'pendente', 'Pendente'
-        APROVADA = 'aprovada', 'Aprovada'
-        RECUSADA = 'recusada', 'Recusada'
-
-    usuario = models.ForeignKey(User, on_delete=models.CASCADE,
-                                related_name='sugestoes')
-    artista = models.CharField(max_length=100)
-    album = models.CharField(max_length=100)
-    status = models.CharField(max_length=10, choices=Status.choices,
-                              default=Status.PENDENTE)
-    motivo = models.TextField(blank=True)
-    criada_em = models.DateTimeField(auto_now_add=True)
-```
-
-- No código: `Sugestao.Status.PENDENTE`. No JSON: `"pendente"`.
-- Valor fora das opções: **400** automático.
-
----
-<style scoped>pre { font-size: 17px; }</style>
-
-# Restrições
-
-```py
-class Avaliacao(models.Model):
-    album = models.ForeignKey(Album, on_delete=models.CASCADE,
-                              related_name='avaliacoes')
-    usuario = models.ForeignKey(User, on_delete=models.CASCADE)
-    nota = models.IntegerField(validators=[MinValueValidator(1),
-                                           MaxValueValidator(5)])
-    comentario = models.TextField(blank=True)
-    criada_em = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        constraints = [
-            models.UniqueConstraint(fields=['album', 'usuario'],
-                                    name='uma_avaliacao_por_usuario'),
-        ]
-```
-
-- Garantia no banco: uma avaliação por usuário e álbum.
-- `from django.core.validators import MinValueValidator, MaxValueValidator`
-
----
-# Propriedades
-
-- Valores derivados de outros campos, sem coluna no banco:
-
-```py
-from django.utils import timezone
-
-class Emprestimo(models.Model):
-    ...
-    @property
-    def atrasado(self):
-        return (self.status == 'retirado'
-                and timezone.localdate() > self.prazo)
-```
-
-- O *serializer* lê como um campo comum.
-- Não dá para filtrar nem ordenar por uma `@property`: para isso, use `annotate` (adiante).
-
----
-# Datas
-
-```py
-from datetime import timedelta
-from django.utils import timezone
-
-agora = timezone.now()          # data e hora (com fuso)
-hoje = timezone.localdate()     # só a data
-prazo = hoje + timedelta(days=14)
-limite = agora - timedelta(hours=1)
-
-Sugestao.objects.filter(criada_em__date=hoje)
-Sugestao.objects.filter(criada_em__gte=limite)
-```
-
-- Nunca use `datetime.now()` com `USE_TZ = True`.
-- No JSON, datas vão no formato ISO 8601: `"2026-12-04T14:30:00-03:00"`.
+- `LANGUAGE_CODE = 'pt-br'`: mensagens de validação do DRF em português.
 
 ---
 # *Serializers*
@@ -579,7 +441,7 @@ class AlbumSerializer(serializers.ModelSerializer):
         model = Album
         fields = ['id', 'nome', 'favoritado']
 
-    def get_favoritado(self, obj):
+    def get_favoritado(self, obj) -> bool:
         usuario = self.context['request'].user
         return (usuario.is_authenticated
                 and obj.favoritos.filter(pk=usuario.pk).exists())
@@ -721,23 +583,11 @@ table {
 - Os status (`201`, `204`, `404`...) já são retornados automaticamente.
 
 ---
-<style scoped>section { font-size: 24px; }</style>
 
 # Rotas por *slug*
 
 - URLs com texto em vez de id: `/api/artistas/nacao-zumbi/`
-
-```py
-from django.utils.text import slugify
-
-class Artista(models.Model):
-    slug = models.SlugField(unique=True, blank=True)
-
-    def save(self, *args, **kwargs):
-        if not self.slug:
-            self.slug = slugify(self.nome)
-        super().save(*args, **kwargs)
-```
+- O Model precisa de um `SlugField` único.
 
 ```py
 class ArtistaViewSet(viewsets.ModelViewSet):
@@ -896,10 +746,11 @@ class AlterarSenhaSerializer(serializers.Serializer):
         validate_password(valor, self.context['request'].user)
         return valor
 
-class AlterarSenhaView(APIView):
+class AlterarSenhaView(generics.GenericAPIView):
+    serializer_class = AlterarSenhaSerializer
+
     def post(self, request):
-        s = AlterarSenhaSerializer(data=request.data,
-                                   context={'request': request})
+        s = self.get_serializer(data=request.data)  # já com o request
         s.is_valid(raise_exception=True)
         request.user.set_password(s.validated_data['nova_senha'])
         request.user.save()
@@ -1095,32 +946,6 @@ def recusar(self, request, pk=None):
 ---
 <style scoped>pre { font-size: 17px; }</style>
 
-# Várias Alterações Juntas
-
-- `transaction.atomic`: ou tudo é salvo, ou nada.
-
-```py
-from django.db import transaction
-
-@action(detail=True, methods=['post'],
-        permission_classes=[IsAdminUser])
-def aprovar(self, request, pk=None):
-    sugestao = self.get_object()
-    ...
-    with transaction.atomic():
-        sugestao.status = Sugestao.Status.APROVADA
-        sugestao.save()
-        Sugestao.objects.filter(
-            album__iexact=sugestao.album,
-            status=Sugestao.Status.PENDENTE,
-        ).update(status=Sugestao.Status.RECUSADA,
-                 motivo='Álbum já sugerido.')
-    return Response(self.get_serializer(sugestao).data)
-```
-
----
-<style scoped>pre { font-size: 17px; }</style>
-
 # Ação Sobre a Coleção
 
 ```py
@@ -1306,31 +1131,6 @@ class SugestaoFilter(django_filters.FilterSet):
 ---
 <style scoped>pre { font-size: 17px; }</style>
 
-# Agregações
-
-```py
-from django.db.models import Avg, Count, Sum
-from django.db.models.functions import TruncMonth
-
-# um resultado para a tabela inteira
-Avaliacao.objects.aggregate(media=Avg('nota'), total=Count('id'))
-# {'media': 4.2, 'total': 37}
-
-# um resultado por item
-Artista.objects.annotate(total=Count('albuns')).order_by('-total')[:5]
-
-# agrupado por mês
-(Avaliacao.objects
-    .annotate(mes=TruncMonth('criada_em'))
-    .values('mes')
-    .annotate(total=Count('id'))
-    .order_by('mes'))
-# [{'mes': datetime(2026, 11, 1, 0, 0, ...), 'total': 12}, ...]
-```
-
----
-<style scoped>pre { font-size: 17px; }</style>
-
 # Endpoint de Estatísticas
 
 ```py
@@ -1353,41 +1153,12 @@ def estatisticas(self, request):
 ---
 <style scoped>section { font-size: 24px; }</style>
 
-# Upload de Imagens
-
-```py
-# settings.py
-MEDIA_URL = '/media/'
-MEDIA_ROOT = BASE_DIR / 'media'
-```
-
-```py
-# urls.py
-from django.conf import settings
-from django.conf.urls.static import static
-
-urlpatterns = [...]
-urlpatterns += static(settings.MEDIA_URL,
-                      document_root=settings.MEDIA_ROOT)
-```
-
-- `ImageField` exige o `Pillow`.
-- O DRF já aceita `multipart/form-data` e retorna a URL completa da imagem.
-- Em ações, passe `context={'request': request}` para a URL sair completa.
-
----
-<style scoped>pre { font-size: 17px; }</style>
-
 # Upload de Arquivos
 
-```py
-from django.core.validators import FileExtensionValidator
-
-class Curriculo(models.Model):
-    arquivo = models.FileField(
-        upload_to='curriculos/',
-        validators=[FileExtensionValidator(['pdf'])])
-```
+- O DRF já aceita `multipart/form-data` (`ImageField` e `FileField`).
+- A resposta traz a URL completa do arquivo.
+- Em ações, passe `context={'request': request}` para a URL sair completa.
+- Tamanho e tipo validados no *serializer*:
 
 ```py
 class CurriculoSerializer(serializers.ModelSerializer):
@@ -1397,8 +1168,6 @@ class CurriculoSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError('Máximo de 2 MB.')
         return valor
 ```
-
-- Adicione `media/` ao `.gitignore` (exceto as imagens de exemplo da *fixture*).
 
 ---
 # Enviando Arquivos do React
@@ -1451,44 +1220,6 @@ urlpatterns = [
 ```
 
 - Em `/api/docs/`: endpoints, campos, filtros e botão **Authorize** para testar com o token.
-
----
-# Admin
-
-```py
-from django.contrib import admin
-from .models import Artista, Album, Sugestao
-
-@admin.register(Album)
-class AlbumAdmin(admin.ModelAdmin):
-    list_display = ['nome', 'artista', 'ano']
-    list_filter = ['artista']
-    search_fields = ['nome']
-
-admin.site.register(Artista)
-admin.site.register(Sugestao)
-```
-
-- Útil para cadastrar dados de teste e conferir o que a API salvou.
-
----
-# Dados de Exemplo (*fixtures*)
-
-- Cadastre os dados (admin ou API) e exporte:
-
-```sh
-python manage.py dumpdata auth.user api --indent 2 \
-    -o api/fixtures/dados.json
-```
-
-- Em outro computador (ou depois de apagar o banco):
-
-```sh
-python manage.py migrate
-python manage.py loaddata dados
-```
-
-- As senhas vão com *hash*: anote os logins no `README.md`.
 
 ---
 # Testando a API
@@ -1553,21 +1284,6 @@ return (
   </form>
 )
 ```
-
----
-# Atualização Periódica
-
-- Telas que acompanham mudanças (pedido na cozinha, status do chamado):
-
-```jsx
-useEffect(() => {
-  carregar()
-  const id = setInterval(carregar, 15000)  // a cada 15 s
-  return () => clearInterval(id)           // limpa ao sair da tela
-}, [])
-```
-
-- O *cleanup* do `useEffect` evita requisições depois que a tela fecha.
 
 ---
 # <!-- fit --> [Tutorial](https://dvcirilo-ifrn.github.io/pos/tutoriais/tutorial-drf/)
