@@ -868,7 +868,7 @@ useEffect(() => {
 # Loading e Erros
 
 - Toda chamada assíncrona tem 3 estados possíveis: **carregando**, **sucesso** ou **erro**.
-- A interface deve refletir cada um deles — sem isso, o usuário só vê uma tela vazia ou quebrada.
+- A interface deve refletir cada um desses estados.
 
 ```jsx
 function Posts() {
@@ -965,35 +965,22 @@ export function PostList() {
 
 # Loading e Erros no `PostList`
 
-- Aplicando o padrão anterior ao componente real, com `getPosts()`:
+- Aplicando o padrão anterior ao componente real, com `getPosts()`. O JSX de retorno continua o mesmo do slide anterior.
 
 ```jsx
-export function PostList() {
-  const [posts, setPosts] = useState([])
-  const [carregando, setCarregando] = useState(true)
-  const [erro, setErro] = useState(null)
+const [posts, setPosts] = useState([])
+const [carregando, setCarregando] = useState(true)
+const [erro, setErro] = useState(null)
 
-  useEffect(() => {
-    getPosts()
-      .then(setPosts)
-      .catch(() => setErro('Não foi possível carregar os posts.'))
-      .finally(() => setCarregando(false))
-  }, [])
+useEffect(() => {
+  getPosts()
+    .then(setPosts)
+    .catch(() => setErro('Não foi possível carregar os posts.'))
+    .finally(() => setCarregando(false))
+}, [])
 
-  if (carregando) return <p>Carregando...</p>
-  if (erro) return <p>{erro}</p>
-
-  return (
-    <div>
-      <h2>Posts</h2>
-      <ul>
-        {posts.slice(0, 10).map(post => (
-          <li key={post.id}>{post.title}</li>
-        ))}
-      </ul>
-    </div>
-  )
-}
+if (carregando) return <p>Carregando...</p>
+if (erro) return <p>{erro}</p>
 ```
 
 ---
@@ -1023,7 +1010,7 @@ export function PostList() {
 # Carregando Mais Itens
 
 - Guarda a URL da próxima página e acrescenta os novos itens à lista, em vez de substituí-la.
-- `getPosts` passa a aceitar opcionalmente uma URL completa — a própria API já devolve essa URL em `next`.
+- `getPosts` passa a aceitar opcionalmente uma URL completa: a própria API já devolve essa URL em `next`.
 
 ```jsx
 const [posts, setPosts] = useState([])
@@ -1118,6 +1105,8 @@ export function NewPostForm() {
 ```
 
 ---
+<style scoped>section { font-size: 22px; }</style>
+<style scoped>pre { font-size: 16px; }</style>
 
 # Integrando o Formulário no App
 
@@ -1139,7 +1128,7 @@ export default App
 ```
 
 - O JSONPlaceholder não persiste os dados de verdade: o post criado não vai aparecer na lista.
-- Em uma API real, você atualizaria a lista após a criação — levantando o estado de `posts` para o componente pai, como visto anteriormente.
+- Em uma API real, você atualizaria a lista após a criação, levantando o estado de `posts` para o componente pai.
 
 ---
 <style scoped>section { font-size: 22px; }</style>
@@ -1449,6 +1438,7 @@ async function renovarToken() {
 
 ---
 <style scoped>section { font-size: 22px; }</style>
+<style scoped>pre { font-size: 16px; }</style>
 
 # Contexto de Autenticação
 
@@ -1498,6 +1488,8 @@ function RotaProtegida() {
 ```
 
 ---
+<style scoped>section { font-size: 22px; }</style>
+<style scoped>pre { font-size: 16px; }</style>
 
 # Integrando ao App
 
@@ -1516,7 +1508,7 @@ function RotaProtegida() {
 ```
 
 - `AuthProvider` envolve tudo: até a página de login precisa saber se já existe um usuário logado.
-- `RotaProtegida` fica só nas rotas que exigem login — as demais ficam de fora, como `/login`.
+- `RotaProtegida` fica só nas rotas que exigem login; as demais, como `/login`, ficam de fora.
 
 ---
 # <!--fit--> Dúvidas? 🤔
