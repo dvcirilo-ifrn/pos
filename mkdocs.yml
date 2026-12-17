@@ -22,6 +22,8 @@ nav:
       - 'Lista 03': listas/lista03.md
     - 'Unidade 03':
       - 'Lista 04': listas/lista04.md
+    - 'Unidade 04':
+      - 'Lista 05': listas/lista05.md
 markdown_extensions:
   - admonition
   - attr_list
